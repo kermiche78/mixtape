@@ -159,8 +159,9 @@ struct NowPlayingView: View {
                 LiveScrubber(clock: player.clock)
                     .padding(.top, 18)
 
-                // Commandes
-                HStack {
+                // Commandes : aléatoire et répéter de chaque côté, comme Apple Music.
+                HStack(spacing: 0) {
+                    modeButton("shuffle", label: "Aléatoire", on: player.shuffle) { player.toggleShuffle() }
                     controlButton("backward.fill", size: 32) { player.previous() }
                         .frame(maxWidth: .infinity)
                     Button { player.togglePlayPause() } label: {
@@ -180,6 +181,7 @@ struct NowPlayingView: View {
                     .frame(maxWidth: .infinity)
                     controlButton("forward.fill", size: 32) { player.next() }
                         .frame(maxWidth: .infinity)
+                    modeButton(player.repeatMode.icon, label: repeatLabel, on: player.repeatMode != .off) { player.cycleRepeat() }
                 }
                 .padding(.vertical, 12)
 
@@ -247,6 +249,33 @@ struct NowPlayingView: View {
         }
         .buttonStyle(.plain)
         .padding(10)
+    }
+
+    private var repeatLabel: String {
+        switch player.repeatMode {
+        case .off: return "Répéter : désactivé"
+        case .all: return "Répéter : tout en boucle"
+        case .one: return "Répéter : ce son en boucle"
+        }
+    }
+
+    /// Aléatoire / Répéter : rose avec un petit point quand c'est activé.
+    private func modeButton(_ icon: String, label: String, on: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 3) {
+                Image(systemName: icon)
+                    .font(.system(size: 19, weight: .semibold))
+                    .contentTransition(.symbolEffect(.replace))
+                Circle().frame(width: 4, height: 4).opacity(on ? 1 : 0)
+            }
+            .foregroundStyle(on ? Color.accentPink : .white.opacity(0.6))
+            .frame(width: 40, height: 52)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressableStyle())
+        .sensoryFeedback(.selection, trigger: icon + "\(on)")
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private func controlButton(_ icon: String, size: CGFloat, action: @escaping () -> Void) -> some View {
@@ -339,7 +368,9 @@ struct LiveScrubber: View {
 
     var body: some View {
         let markers = showAnnotations ? (player.current.map { notes.notes(for: $0.id).map(\.start) } ?? []) : []
-        Scrubber(value: clock.currentTime, total: max(player.duration, 0.1), buffered: clock.bufferedTime, markers: markers) {
+        let passage = player.currentPassage.map { $0.start...$0.end }
+        Scrubber(value: clock.currentTime, total: max(player.duration, 0.1), buffered: clock.bufferedTime, markers: markers,
+                 highlight: passage) {
             player.seek(to: $0)
         }
     }
@@ -351,6 +382,8 @@ struct Scrubber: View {
     var buffered: Double = 0
     /// Repères des passages annotés.
     var markers: [Double] = []
+    /// Passage préféré en cours, surligné en rose.
+    var highlight: ClosedRange<Double>? = nil
     let onSeek: (Double) -> Void
 
     @State private var dragValue: Double?
@@ -362,6 +395,12 @@ struct Scrubber: View {
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule().fill(.white.opacity(0.18))
+                    if let h = highlight {
+                        let a = min(max(h.lowerBound / total, 0), 1), b = min(max(h.upperBound / total, 0), 1)
+                        Capsule().fill(Color.accentPink.opacity(0.55))
+                            .frame(width: max(geo.size.width * (b - a), 3))
+                            .offset(x: geo.size.width * a)
+                    }
                     Capsule().fill(.white.opacity(dragValue == nil ? 0.75 : 1))
                         .frame(width: geo.size.width * progress)
                     ForEach(Array(markers.enumerated()), id: \.offset) { _, m in
@@ -391,7 +430,12 @@ struct Scrubber: View {
             HStack {
                 Text(formatTime(shown))
                 Spacer()
-                Text("-" + formatTime(max(total - shown, 0)))
+                if let h = highlight {
+                    Text("Passage \(formatTime(h.lowerBound)) → \(formatTime(h.upperBound))")
+                        .foregroundStyle(Color.accentPink)
+                    Spacer()
+                }
+                Text("-" + formatTime(max((highlight?.upperBound ?? total) - shown, 0)))
             }
             .font(.caption.monospacedDigit().weight(.medium))
             .foregroundStyle(.white.opacity(dragValue == nil ? 0.55 : 0.9))
@@ -430,7 +474,7 @@ private struct QueuePanel: View {
             }
             .padding(.top, 6)
             if !player.upNext.isEmpty {
-                Text("Maintiens un son pour le déplacer, balaie-le vers la gauche pour le retirer.")
+                Text("Maintiens un son pour le déplacer, balaie-le vers la gauche pour le retirer. Touche « Passage » ou « Entier » pour choisir ce qui joue.")
                     .font(.caption)
                     .foregroundStyle(.white.opacity(0.5))
             }
@@ -451,6 +495,7 @@ private struct QueuePanel: View {
                                     Text(track.displayArtist).font(.subheadline).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
                                 }
                                 Spacer(minLength: 0)
+                                passageTag(track)
                             }
                             .contentShape(Rectangle())
                         }
@@ -469,6 +514,27 @@ private struct QueuePanel: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    /// Son avec un passage préféré : étiquette « Passage » / « Entier ». Un appui change pour cette écoute seulement.
+    @ViewBuilder
+    private func passageTag(_ track: Track) -> some View {
+        if PassageStore.shared.passage(for: track.id) != nil {
+            let usePassage = player.willPlayPassage(track)
+            Button {
+                withAnimation(.snappy) { player.setPassageOnce(!usePassage, for: track) }
+            } label: {
+                Text(usePassage ? "Passage" : "Entier")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(usePassage ? Color.white : .white.opacity(0.8))
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 5)
+                    .background(usePassage ? Color.accentPink : Color.white.opacity(0.15), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .sensoryFeedback(.selection, trigger: usePassage)
+            .accessibilityLabel(usePassage ? "Joue le passage. Toucher pour le son entier" : "Joue le son entier. Toucher pour le passage")
+        }
     }
 
     private func queueToggle(_ icon: String, label: String, on: Bool, action: @escaping () -> Void) -> some View {

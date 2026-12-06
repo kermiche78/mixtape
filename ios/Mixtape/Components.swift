@@ -280,6 +280,7 @@ struct TrackMenu: View {
     @State private var showEditor = false
     @State private var showAnnotations = false
     @State private var showStory = false
+    @State private var showPassage = false
     @AppStorage("manageMode") private var manageMode = false
 
     var body: some View {
@@ -315,6 +316,7 @@ struct TrackMenu: View {
                         Label("Carte pour story", systemImage: "rectangle.portrait.on.rectangle.portrait")
                     }
                 } label: { Label("Partager", systemImage: "square.and.arrow.up") }
+                passageButtons
                 if !nowPlaying {
                     // (Dans le lecteur, le cœur est déjà à côté du titre.)
                     Button { stats.toggleFavorite(track) } label: {
@@ -374,6 +376,33 @@ struct TrackMenu: View {
         .sheet(isPresented: $showEditor) { TrackEditorView(track: track) }
         .sheet(isPresented: $showAnnotations) { AnnotationsListSheet(track: track) }
         .sheet(isPresented: $showStory) { StoryCardSheet(track: track) }
+        .sheet(isPresented: $showPassage) { PassageEditorSheet(track: track) }
+    }
+
+    /// « Passage préféré » + choix son entier / passage.
+    @ViewBuilder
+    private var passageButtons: some View {
+        let hasPassage = PassageStore.shared.passage(for: track.id) != nil
+        Button { showPassage = true } label: {
+            Label(hasPassage ? "Modifier le passage préféré" : "Passage préféré", systemImage: "scissors")
+        }
+        if hasPassage {
+            if player.current?.id == track.id {
+                if player.currentPassage != nil {
+                    Button { player.setPassageActive(false) } label: { Label("Écouter en entier", systemImage: "music.note") }
+                } else {
+                    Button { player.setPassageActive(true) } label: { Label("Écouter le passage", systemImage: "scissors.badge.ellipsis") }
+                }
+            } else if player.willPlayPassage(track) {
+                Button { player.setPassageOnce(false, for: track) } label: {
+                    Label("Prochaine écoute : en entier", systemImage: "music.note")
+                }
+            } else {
+                Button { player.setPassageOnce(true, for: track) } label: {
+                    Label("Prochaine écoute : le passage", systemImage: "scissors.badge.ellipsis")
+                }
+            }
+        }
     }
 
     /// Minuterie de mise en veille (avant : un bouton « lune » dans le lecteur).

@@ -116,7 +116,7 @@ final class BackupManager: ObservableObject {
         "reelsPenalties", "recentSearches", "lastSession", "autoplay", "standbyEnabled", "accentColor",
         "albumSort", "songSort", "albumFilter", "songFilter", "annotations", "showAnnotations", "partyHostName", "partyMode",
         "alarmEnabled", "alarmHour", "alarmMinute", "alarmRepeat", "alarmSource", "alarmTrackId",
-        "animatedCoversOn", "staticCoverAlbums", "wantedDownloads",
+        "animatedCoversOn", "staticCoverAlbums", "wantedDownloads", "favoritePassages", "repeatMode",
     ]
 
     private init() {}
@@ -181,6 +181,7 @@ final class BackupManager: ObservableObject {
         AccentChoice.current = AccentChoice(rawValue: d.string(forKey: "accentColor") ?? "") ?? .rose
         Stats.shared.reload()
         AnnotationStore.shared.reloadPrivate()
+        PassageStore.shared.reload()
         player?.reloadSaved()
         message = "Sauvegarde récupérée : favoris, historique et stats sont de retour."
     }

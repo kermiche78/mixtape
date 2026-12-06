@@ -24,6 +24,7 @@ struct MainTabs: View {
     @State private var paths: [NavigationPath] = Array(repeating: NavigationPath(), count: 5)
     @Namespace private var zoomNamespace
     @StateObject private var standby = StandbyMonitor()
+    @ObservedObject private var updates = UpdateChecker.shared
     @AppStorage("accentColor") private var accent = AccentChoice.rose.rawValue
     @Environment(\.scenePhase) private var phase
 
@@ -74,13 +75,26 @@ struct MainTabs: View {
                 await AnnotationStore.shared.refresh(api: library.api)
                 // App réinstallée (vide) : on récupère tout depuis le PC.
                 await BackupManager.shared.restore(api: library.api, player: player, onlyIfEmpty: true)
+                // Passages préférés gardés sur le PC (venant aussi des autres appareils).
+                PassageStore.shared.attach(library: library)
+                await PassageStore.shared.syncFromPC()
+                await UpdateChecker.shared.check(prompt: true)
             }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active {
                     Task {
                         await library.refresh()
                         await AnnotationStore.shared.refresh(api: library.api)
+                        await PassageStore.shared.syncFromPC()
                     }
+                }
+            }
+            .alert("Mise à jour disponible", isPresented: $updates.showPrompt) {
+                Button("Mettre à jour") { updates.install() }
+                Button("Plus tard", role: .cancel) {}
+            } message: {
+                if let new = updates.available {
+                    Text("Mixtape \(new.version) est prête. SideStore va s'ouvrir et l'installer tout seul.\n\n\(new.notes)")
                 }
             }
             .onChange(of: player.navRequest) { _, request in
@@ -386,6 +400,7 @@ struct SettingsView: View {
 
     var body: some View {
         List {
+            UpdateSection()
             Section("Serveur") {
                 LabeledContent("Adresse", value: library.serverAddress)
                 LabeledContent("Morceaux", value: "\(library.tracks.count)")

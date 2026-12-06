@@ -3,7 +3,7 @@ import Combine
 import MediaPlayer
 import UIKit
 
-enum RepeatMode {
+enum RepeatMode: String {
     case off, all, one
 
     var icon: String { self == .one ? "repeat.1" : "repeat" }
@@ -40,7 +40,14 @@ final class PlayerModel: ObservableObject {
         didSet { if clock.bufferedTime != bufferedTime { clock.bufferedTime = bufferedTime } }
     }
     @Published private(set) var shuffle = false
-    @Published var repeatMode: RepeatMode = .off
+    /// Gardé entre les lancements.
+    @Published var repeatMode: RepeatMode = RepeatMode(rawValue: UserDefaults.standard.string(forKey: "repeatMode") ?? "") ?? .off {
+        didSet { UserDefaults.standard.set(repeatMode.rawValue, forKey: "repeatMode") }
+    }
+    /// Passage préféré en cours de lecture (nil = le son passe en entier).
+    @Published private(set) var currentPassage: FavoritePassage?
+    /// Choix « pour cette fois » : id du son → true (passage) / false (son entier). Utilisé à sa prochaine lecture.
+    @Published private(set) var passageOverrides: [String: Bool] = [:]
     @Published var showNowPlaying = false
     /// Demande d'ouvrir une page depuis le lecteur (artiste ou album du son en cours).
     @Published var navRequest: NavRequest?
@@ -261,7 +268,7 @@ final class PlayerModel: ObservableObject {
             index += 1
         } else {
             player.pause()
-            seek(to: 0)
+            seek(to: restartPoint)
             return
         }
         loadCurrent(autoplay: true)
@@ -269,8 +276,8 @@ final class PlayerModel: ObservableObject {
 
     func previous() {
         guard !queue.isEmpty else { return }
-        if currentTime > 3 || index == 0 {
-            seek(to: 0)
+        if currentTime > restartPoint + 3 || index == 0 {
+            seek(to: restartPoint)
             return
         }
         index -= 1
@@ -278,6 +285,10 @@ final class PlayerModel: ObservableObject {
     }
 
     func seek(to seconds: Double) {
+        // Aller en dehors du passage = écouter le son en entier cette fois-ci.
+        if let p = currentPassage, seconds < p.start - 0.5 || seconds > p.end - 0.2 {
+            setPassageActive(false)
+        }
         isSeeking = true
         currentTime = seconds
         player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
@@ -408,7 +419,7 @@ final class PlayerModel: ObservableObject {
             return
         }
         if repeatMode == .one {
-            seek(to: 0)
+            seek(to: restartPoint)
             player.play()
         } else {
             next()
@@ -416,7 +427,7 @@ final class PlayerModel: ObservableObject {
     }
 
     /// Son téléchargé : lu depuis l'iPhone, sans réseau. Sinon : depuis le PC.
-    private func sourceURL(for track: Track) -> URL? {
+    func sourceURL(for track: Track) -> URL? {
         if let local = DownloadManager.shared.localURL(for: track) { return local }
         return library?.api?.streamURL(for: track)
     }
@@ -445,6 +456,8 @@ final class PlayerModel: ObservableObject {
         guard player.currentItem != nil,
               let next = naturalNextIndex(),
               queue.indices.contains(next),
+              // Un son qui doit démarrer sur son passage est chargé au moment voulu (pour se placer au début du passage).
+              !willPlayPassage(queue[next]),
               let url = sourceURL(for: queue[next]) else {
             player.actionAtItemEnd = .pause
             return
@@ -474,6 +487,8 @@ final class PlayerModel: ObservableObject {
         index = next
         let track = queue[next]
         rememberPlayed(track)
+        passageOverrides[track.id] = nil
+        currentPassage = nil
         resumeObserver = nil
         bufferedTime = 0
         currentTime = 0
@@ -488,6 +503,14 @@ final class PlayerModel: ObservableObject {
         guard let track = current, let url = sourceURL(for: track) else { return }
         let item = AVPlayerItem(url: url)
         if countPlay { rememberPlayed(track) }
+        // Passage préféré : le son s'arrête à la fin du passage et démarre à son début.
+        let passage = willPlayPassage(track) ? PassageStore.shared.passage(for: track.id) : nil
+        passageOverrides[track.id] = nil
+        currentPassage = passage
+        if let passage {
+            item.forwardPlaybackEndTime = CMTime(seconds: passage.end, preferredTimescale: 600)
+            if pendingResume < passage.start || pendingResume > passage.end - 1 { pendingResume = passage.start }
+        }
         preloadedItem = nil
         preloadedIndex = nil
         player.removeAllItems()
@@ -504,7 +527,7 @@ final class PlayerModel: ObservableObject {
                 .sink { [weak self] _ in self?.seek(to: target) }
         }
         bufferedTime = 0
-        currentTime = 0
+        currentTime = passage?.start ?? 0
         duration = track.duration
         if autoplay {
             try? AVAudioSession.sharedInstance().setActive(true)
@@ -512,6 +535,59 @@ final class PlayerModel: ObservableObject {
         }
         updateNowPlayingInfo()
         loadArtwork(for: track)
+    }
+
+    // MARK: Passage préféré
+
+    /// Où revenir quand on recommence le son (début du passage, ou 0).
+    private var restartPoint: Double { currentPassage?.start ?? 0 }
+
+    /// Ce son jouera-t-il son passage à sa prochaine lecture ?
+    func willPlayPassage(_ track: Track) -> Bool {
+        guard let p = PassageStore.shared.passage(for: track.id) else { return false }
+        return passageOverrides[track.id] ?? p.preferPassage
+    }
+
+    /// Choix pour la prochaine lecture de ce son seulement (sans changer son réglage).
+    func setPassageOnce(_ usePassage: Bool, for track: Track) {
+        guard let p = PassageStore.shared.passage(for: track.id) else { return }
+        passageOverrides[track.id] = usePassage == p.preferPassage ? nil : usePassage
+        refreshPreload()
+    }
+
+    /// Son en cours : passer au passage ou au son entier, sans recharger.
+    func setPassageActive(_ on: Bool) {
+        guard let track = current, let item = player.currentItem else { return }
+        if on, let p = PassageStore.shared.passage(for: track.id) {
+            currentPassage = p
+            item.forwardPlaybackEndTime = CMTime(seconds: p.end, preferredTimescale: 600)
+            if currentTime < p.start - 0.5 || currentTime > p.end - 1 {
+                currentPassage = p
+                isSeeking = true
+                currentTime = p.start
+                player.seek(to: CMTime(seconds: p.start, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+                    Task { @MainActor in self?.isSeeking = false; self?.updateNowPlayingInfo() }
+                }
+            }
+        } else {
+            currentPassage = nil
+            item.forwardPlaybackEndTime = .invalid
+        }
+    }
+
+    /// Un passage vient d'être enregistré, changé ou retiré.
+    func passageDidChange(for trackId: String) {
+        passageOverrides[trackId] = nil
+        if current?.id == trackId {
+            if let p = PassageStore.shared.passage(for: trackId), p.preferPassage {
+                setPassageActive(true)
+                // Nouvelles limites : on se replace si on est en dehors.
+                if currentTime < p.start - 0.5 || currentTime > p.end { seek(to: p.start) }
+            } else {
+                setPassageActive(false)
+            }
+        }
+        refreshPreload()
     }
 
     // MARK: Reprendre où j'en étais
