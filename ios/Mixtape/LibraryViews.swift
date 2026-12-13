@@ -127,7 +127,7 @@ struct AlbumsView: View {
         case .plays:
             let plays = Dictionary(base.map { a in (a.id, a.tracks.reduce(0) { $0 + stats.plays($1) }) }, uniquingKeysWith: { x, _ in x })
             return base.sorted { (plays[$0.id] ?? 0) > (plays[$1.id] ?? 0) }
-        case .year: return base.sorted { $0.sortYear != $1.sortYear ? $0.sortYear > $1.sortYear : $0.name < $1.name }
+        case .year: return base.sorted { $0.sortDate != $1.sortDate ? $0.sortDate > $1.sortDate : $0.name < $1.name }
         }
     }
 
@@ -308,7 +308,7 @@ struct AlbumDetailView: View {
             .buttonStyle(.plain)
             .padding(.top, 2)
 
-            Text([album.kindLabel, album.addedYear].filter { !$0.isEmpty }.joined(separator: " · "))
+            Text([album.kindLabel, album.displayYear].filter { !$0.isEmpty }.joined(separator: " · "))
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(.secondary)
                 .padding(.top, 6)
@@ -420,7 +420,9 @@ struct AlbumDetailView: View {
 
     private func footer(_ album: Album) -> some View {
         VStack(alignment: .leading, spacing: 26) {
-            Text("\(album.tracks.count) titre\(album.tracks.count > 1 ? "s" : ""), \(formatTotal(album.totalDuration))")
+            Text([album.releaseLine,
+                  "\(album.tracks.count) titre\(album.tracks.count > 1 ? "s" : ""), \(formatTotal(album.totalDuration))"]
+                .compactMap { $0 }.joined(separator: "\n"))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 20)
@@ -506,10 +508,10 @@ extension Artist {
             return albums.sorted { a, b in
                 let pa = a.tracks.reduce(0) { $0 + stats.plays($1) }
                 let pb = b.tracks.reduce(0) { $0 + stats.plays($1) }
-                return pa == pb ? a.latestAdded > b.latestAdded : pa > pb
+                return pa == pb ? a.isNewer(than: b) : pa > pb
             }
-        case .albums: return albums.filter(\.isFullAlbum).sorted { $0.latestAdded > $1.latestAdded }
-        case .eps: return albums.filter { !$0.isFullAlbum }.sorted { $0.latestAdded > $1.latestAdded }
+        case .albums: return albums.filter(\.isFullAlbum).sorted { $0.isNewer(than: $1) }
+        case .eps: return albums.filter { !$0.isFullAlbum }.sorted { $0.isNewer(than: $1) }
         }
     }
 }
@@ -746,7 +748,7 @@ struct ReleaseGrid: View {
                             .shadow(color: .black.opacity(0.15), radius: 6, y: 3)
                         Text(album.isSingle ? (album.tracks.first?.title ?? album.name) : album.name)
                             .font(.subheadline.weight(.semibold)).lineLimit(1)
-                        Text([album.addedYear, album.kindLabel].filter { !$0.isEmpty }.joined(separator: " • "))
+                        Text([album.displayYear, album.kindLabel].filter { !$0.isEmpty }.joined(separator: " • "))
                             .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                     }
                     .contentShape(Rectangle())
@@ -813,8 +815,9 @@ struct SongsView: View {
         case .recent: return base.sorted { $0.createdAt > $1.createdAt }
         case .plays: return base.sorted { stats.plays($0) > stats.plays($1) }
         case .year:
-            let years = Dictionary(base.map { t in (t.id, library.album(for: t)?.sortYear ?? 0) }, uniquingKeysWith: { x, _ in x })
-            return base.sorted { (years[$0.id] ?? 0) > (years[$1.id] ?? 0) }
+            let zero = ReleaseDate(year: 0)
+            let dates = Dictionary(base.map { t in (t.id, library.album(for: t)?.sortDate ?? zero) }, uniquingKeysWith: { x, _ in x })
+            return base.sorted { (dates[$0.id] ?? zero) > (dates[$1.id] ?? zero) }
         }
     }
 

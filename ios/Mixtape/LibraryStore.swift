@@ -254,8 +254,10 @@ final class LibraryStore: ObservableObject {
                 }
             }
             let artist = Self.mostCommon(sorted.map(\.artist)) ?? ""
-            return Album(id: key, name: sorted.first?.displayAlbum ?? "", artist: artist.isEmpty ? "Artiste inconnu" : artist,
-                         tracks: sorted, isSingle: key.hasPrefix("single:"))
+            let name = sorted.first?.displayAlbum ?? ""
+            return Album(id: key, name: name, artist: artist.isEmpty ? "Artiste inconnu" : artist,
+                         tracks: sorted, isSingle: key.hasPrefix("single:"),
+                         releaseDate: ReleaseDate.forAlbum(name: key.hasPrefix("single:") ? "" : name, tracks: sorted))
         }
         .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
 

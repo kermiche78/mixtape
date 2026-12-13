@@ -40,6 +40,8 @@ struct Album: Identifiable, Hashable {
     let artist: String
     let tracks: [Track]
     let isSingle: Bool
+    /// Date de sortie trouvée dans le nom de l'album ou dans les titres de ses sons.
+    var releaseDate: ReleaseDate? = nil
 
     var coverTrack: Track? { tracks.first(where: { $0.hasCover }) ?? tracks.first }
     var totalDuration: Double { tracks.reduce(0) { $0 + $1.duration } }
@@ -124,5 +126,87 @@ extension Album {
         guard !q.isEmpty else { return true }
         return folded(name).contains(q) || folded(artist).contains(q)
             || tracks.contains { folded($0.title).contains(q) }
+    }
+}
+
+/// Date de sortie lue dans un nom de son ou d'album :
+/// « Titre (2014) », « Titre [2014] », « Titre - 2014 », « 2014-05-12 », « 12/05/2014 », « 12 mai 2014 »…
+struct ReleaseDate: Hashable, Comparable {
+    let year: Int
+    var month: Int? = nil
+    var day: Int? = nil
+
+    /// 0 = année seule, 1 = mois et année, 2 = date complète.
+    var precision: Int { day != nil ? 2 : (month != nil ? 1 : 0) }
+
+    static func < (a: ReleaseDate, b: ReleaseDate) -> Bool {
+        (a.year, a.month ?? 0, a.day ?? 0) < (b.year, b.month ?? 0, b.day ?? 0)
+    }
+
+    /// « 12 mai 2014 », « mai 2014 » ou « 2014 ».
+    var label: String {
+        guard let month = month else { return String(year) }
+        let names = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet",
+                     "août", "septembre", "octobre", "novembre", "décembre"]
+        let m = names[month - 1]
+        if let day = day { return "\(day == 1 ? "1er" : String(day)) \(m) \(year)" }
+        return "\(m) \(year)"
+    }
+
+    private static func regex(_ pattern: String) -> NSRegularExpression {
+        try! NSRegularExpression(pattern: pattern, options: [.caseInsensitive])
+    }
+
+    private static let iso = regex(#"(?<!\d)((?:19|20)\d{2})[-./_](\d{1,2})[-./_](\d{1,2})(?!\d)"#)
+    private static let european = regex(#"(?<!\d)(\d{1,2})[-./_](\d{1,2})[-./_]((?:19|20)\d{2})(?!\d)"#)
+    private static let written = regex(#"(?<!\d)(\d{1,2})(?:er)?\s+(janv|févr|fevr|mars|avr|mai|juin|juil|août|aout|sept|oct|nov|déc|dec|jan|feb|mar|apr|may|jun|jul|aug|sep)[a-zéû]*\.?\s+((?:19|20)\d{2})(?!\d)"#)
+    private static let bracketYear = regex(#"[\(\[\{]\s*((?:19|20)\d{2})\s*[\)\]\}]"#)
+    private static let trailingYear = regex(#"[_\-–—|•·]\s*((?:19|20)\d{2})\s*$"#)
+    private static let leadingYear = regex(#"^\s*((?:19|20)\d{2})\s*[_\-–—|•·]"#)
+    private static let anyYear = regex(#"(?<!\d)((?:19|20)\d{2})(?!\d)"#)
+
+    private static let monthPrefixes: [(String, Int)] = [
+        ("janv", 1), ("jan", 1), ("févr", 2), ("fevr", 2), ("feb", 2), ("mars", 3), ("mar", 3),
+        ("avr", 4), ("apr", 4), ("mai", 5), ("may", 5), ("juin", 6), ("jun", 6), ("juil", 7), ("jul", 7),
+        ("août", 8), ("aout", 8), ("aug", 8), ("sept", 9), ("sep", 9), ("oct", 10), ("nov", 11),
+        ("déc", 12), ("dec", 12),
+    ]
+
+    private static func groups(_ re: NSRegularExpression, _ text: String) -> [String]? {
+        let ns = text as NSString
+        guard let m = re.firstMatch(in: text, range: NSRange(location: 0, length: ns.length)) else { return nil }
+        return (1..<m.numberOfRanges).map { m.range(at: $0).location == NSNotFound ? "" : ns.substring(with: m.range(at: $0)) }
+    }
+
+    private static func valid(_ y: Int, _ m: Int, _ d: Int) -> ReleaseDate? {
+        guard (1...12).contains(m), (1...31).contains(d) else { return nil }
+        return ReleaseDate(year: y, month: m, day: d)
+    }
+
+    /// Cherche une date dans un texte. `loose` accepte aussi une année seule n'importe où
+    /// (pratique pour les noms de dossiers d'albums, trop risqué pour les titres de sons).
+    static func find(in text: String, loose: Bool = false) -> ReleaseDate? {
+        if let g = groups(iso, text), let y = Int(g[0]), let m = Int(g[1]), let d = Int(g[2]), let r = valid(y, m, d) { return r }
+        if let g = groups(european, text), let d = Int(g[0]), let m = Int(g[1]), let y = Int(g[2]), let r = valid(y, m, d) { return r }
+        if let g = groups(written, text), let d = Int(g[0]), let y = Int(g[2]) {
+            let word = g[1].lowercased()
+            if let m = monthPrefixes.first(where: { word.hasPrefix($0.0) })?.1, let r = valid(y, m, d) { return r }
+        }
+        for re in [bracketYear, trailingYear, leadingYear] + (loose ? [anyYear] : []) {
+            if let g = groups(re, text), let y = Int(g[0]) { return ReleaseDate(year: y) }
+        }
+        return nil
+    }
+
+    /// Date d'un album : celle du nom du dossier et celles des titres de ses sons.
+    /// On garde la plus précise, puis la plus fréquente.
+    static func forAlbum(name: String, tracks: [Track]) -> ReleaseDate? {
+        var candidates = tracks.compactMap { find(in: $0.title) }
+        if let fromName = find(in: name, loose: true) { candidates.append(fromName) }
+        guard !candidates.isEmpty else { return nil }
+        let counts = Dictionary(candidates.map { ($0, 1) }, uniquingKeysWith: +)
+        return counts.max { a, b in
+            a.key.precision != b.key.precision ? a.key.precision < b.key.precision : a.value < b.value
+        }?.key
     }
 }

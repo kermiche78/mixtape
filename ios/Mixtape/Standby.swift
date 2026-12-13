@@ -282,13 +282,30 @@ struct FilterChips: View {
 }
 
 extension Album {
-    /// Année de sortie lue dans le nom du dossier, par exemple « Gloyalty (2014) ».
-    var releaseYear: Int? {
-        guard let range = name.range(of: #"(19|20)\d{2}"#, options: .regularExpression) else { return nil }
-        return Int(name[range])
+    /// Année de sortie lue dans le nom de l'album ou dans les titres de ses sons, par exemple « Gloyalty (2014) ».
+    var releaseYear: Int? { releaseDate?.year }
+
+    /// Année affichée : celle de sortie, sinon l'année d'ajout sur le serveur.
+    var displayYear: String { releaseYear.map(String.init) ?? addedYear }
+
+    /// Ligne « Sortie le 12 mai 2014 » sous la liste des titres, comme sur Apple Music.
+    var releaseLine: String? {
+        guard let date = releaseDate else { return nil }
+        switch date.precision {
+        case 2: return "Sortie le \(date.label)"
+        case 1: return "Sortie en \(date.label)"
+        default: return "Sortie en \(date.year)"
+        }
     }
 
-    /// Année pour trier : celle du nom, sinon l'année d'ajout sur le serveur.
+    /// Date pour trier les sorties (de la plus récente à la plus ancienne).
+    var sortDate: ReleaseDate { releaseDate ?? ReleaseDate(year: Int(addedYear) ?? 0) }
+
+    /// Vrai si cette sortie est plus récente que l'autre (date de sortie, puis date d'ajout).
+    func isNewer(than other: Album) -> Bool {
+        sortDate != other.sortDate ? sortDate > other.sortDate : latestAdded > other.latestAdded
+    }
+
     var sortYear: Int { releaseYear ?? Int(addedYear) ?? 0 }
 
     @MainActor
