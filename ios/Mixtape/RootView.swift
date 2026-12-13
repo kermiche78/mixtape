@@ -194,7 +194,7 @@ struct GlassMiniPlayer: View {
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var player: PlayerModel
     @Environment(\.tabViewBottomAccessoryPlacement) private var placement
-    @State private var dragX: CGFloat = 0
+    @StateObject private var swipe = MiniSwipeController()
 
     var body: some View {
         let track = player.current
@@ -212,11 +212,9 @@ struct GlassMiniPlayer: View {
                 }
                 Spacer(minLength: 4)
             }
-            .offset(x: dragX)
-            .opacity(1 - min(abs(dragX) / 160, 0.6))
-            .contentShape(Rectangle())
-            .onTapGesture { if track != nil { player.showNowPlaying = true } }
-            .gesture(MiniPlayerSwipe.gesture(dragX: $dragX, player: player, enabled: track != nil))
+            .offset(x: swipe.offset)
+            .opacity(swipe.opacity)
+            .clipped()
             Button { player.togglePlayPause() } label: {
                 Group {
                     if player.isBuffering {
@@ -246,36 +244,76 @@ struct GlassMiniPlayer: View {
         }
         .contentShape(Rectangle())
         .onTapGesture { if track != nil { player.showNowPlaying = true } }
+        .simultaneousGesture(swipe.gesture(player: player, enabled: track != nil))
     }
 }
 
 /// Glisser sur le mini-lecteur : vers la gauche = son suivant, vers la droite = son précédent.
-/// Le titre suit le doigt puis revient en place, avec un petit retour haptique.
-enum MiniPlayerSwipe {
-    static let threshold: CGFloat = 60
+/// Le sens du geste est décidé dès le début : un geste vertical ne fait jamais bouger le titre.
+/// Un petit coup rapide suffit (on tient compte de l'élan du doigt).
+@MainActor
+final class MiniSwipeController: ObservableObject {
+    @Published var offset: CGFloat = 0
+    private var axis: Axis?
+    private var busy = false
 
-    @MainActor
-    static func gesture(dragX: Binding<CGFloat>, player: PlayerModel, enabled: Bool,
-                        onSwipeUp: (() -> Void)? = nil) -> some Gesture {
-        DragGesture(minimumDistance: 12)
-            .onChanged { g in
-                guard enabled, abs(g.translation.width) > abs(g.translation.height) else { return }
-                // Un peu de résistance pour que ça reste doux.
-                dragX.wrappedValue = g.translation.width * 0.6
+    private let distance: CGFloat = 55
+    private let flick: CGFloat = 130
+
+    var opacity: Double { 1 - min(Double(abs(offset)) / 200, 0.75) }
+
+    func gesture(player: PlayerModel, enabled: Bool, onSwipeUp: (() -> Void)? = nil) -> some Gesture {
+        DragGesture(minimumDistance: 8, coordinateSpace: .global)
+            .onChanged { [weak self] g in self?.changed(g, enabled: enabled) }
+            .onEnded { [weak self] g in self?.ended(g, player: player, enabled: enabled, onSwipeUp: onSwipeUp) }
+    }
+
+    private func changed(_ g: DragGesture.Value, enabled: Bool) {
+        if axis == nil {
+            axis = abs(g.translation.width) >= abs(g.translation.height) ? .horizontal : .vertical
+        }
+        guard enabled, !busy, axis == .horizontal else { return }
+        let w = g.translation.width
+        // Suit le doigt, avec une légère résistance quand on va loin.
+        offset = w / (1 + abs(w) / 320)
+    }
+
+    private func ended(_ g: DragGesture.Value, player: PlayerModel, enabled: Bool, onSwipeUp: (() -> Void)?) {
+        let dir = axis
+        axis = nil
+        let w = g.translation.width, h = g.translation.height
+        let predicted = g.predictedEndTranslation.width
+
+        if dir == .vertical {
+            if h < -30, let onSwipeUp { onSwipeUp() }
+            return
+        }
+        guard enabled, !busy, dir == .horizontal else { settle(); return }
+
+        let far = abs(w) > distance
+        let flicked = abs(predicted) > flick && (predicted < 0) == (w < 0) && abs(w) > 12
+        guard far || flicked else { settle(); return }
+
+        let forward = w < 0
+        busy = true
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        withAnimation(.easeIn(duration: 0.12)) { offset = forward ? -180 : 180 }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
+            guard let self else { return }
+            if forward { player.next() } else { player.previousTrack() }
+            // Le nouveau son arrive par l'autre côté.
+            var t = Transaction()
+            t.disablesAnimations = true
+            withTransaction(t) { self.offset = forward ? 120 : -120 }
+            DispatchQueue.main.async {
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { self.offset = 0 }
+                self.busy = false
             }
-            .onEnded { g in
-                let w = g.translation.width, h = g.translation.height
-                if let onSwipeUp, h < -30, abs(h) > abs(w) {
-                    onSwipeUp()
-                } else if enabled, abs(w) > abs(h), abs(w) > threshold {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    if w < 0 { player.next() } else { player.previousTrack() }
-                    // Le nouveau son arrive du côté opposé.
-                    var t = Transaction(); t.disablesAnimations = true
-                    withTransaction(t) { dragX.wrappedValue = w < 0 ? 70 : -70 }
-                }
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { dragX.wrappedValue = 0 }
-            }
+        }
+    }
+
+    private func settle() {
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { offset = 0 }
     }
 }
 
@@ -283,7 +321,7 @@ enum MiniPlayerSwipe {
 struct MiniPlayerBar: View {
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var player: PlayerModel
-    @State private var dragX: CGFloat = 0
+    @StateObject private var swipe = MiniSwipeController()
 
     var body: some View {
         if let track = player.current {
@@ -295,8 +333,10 @@ struct MiniPlayerBar: View {
                     Text(track.title).font(.subheadline.weight(.semibold)).lineLimit(1)
                     Text(track.displayArtist).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
                 }
-                .offset(x: dragX)
-                .opacity(1 - min(abs(dragX) / 160, 0.6))
+                .offset(x: swipe.offset)
+                .opacity(swipe.opacity)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .clipped()
                 Spacer(minLength: 4)
                 Button { player.togglePlayPause() } label: {
                     Group {
@@ -325,8 +365,8 @@ struct MiniPlayerBar: View {
             .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
             .contentShape(Rectangle())
             .onTapGesture { player.showNowPlaying = true }
-            .gesture(MiniPlayerSwipe.gesture(dragX: $dragX, player: player, enabled: true,
-                                             onSwipeUp: { player.showNowPlaying = true }))
+            .simultaneousGesture(swipe.gesture(player: player, enabled: true,
+                                               onSwipeUp: { player.showNowPlaying = true }))
             .padding(.horizontal, 10)
             .padding(.bottom, 6)
         }
