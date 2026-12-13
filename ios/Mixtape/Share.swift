@@ -61,7 +61,7 @@ final class ShareManager: ObservableObject {
     /// Partage un album entier : tous ses sons + la pochette, dans un seul fichier .zip.
     func shareAlbum(_ album: Album, api: APIClient?, coverURL: URL?) {
         guard preparing == nil, !album.tracks.isEmpty else { return }
-        preparing = album.isSingle ? (album.tracks.first?.title ?? album.name) : album.name
+        preparing = album.title
         progress = "0/\(album.tracks.count)"
         Task {
             let zip = await prepareAlbum(album, api: api, coverURL: coverURL)
@@ -78,7 +78,7 @@ final class ShareManager: ObservableObject {
     private func prepareAlbum(_ album: Album, api: APIClient?, coverURL: URL?) async -> URL? {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("Partage", isDirectory: true)
         try? FileManager.default.removeItem(at: root)
-        let name = Self.cleanName("\(album.artist) - \(album.isSingle ? (album.tracks.first?.title ?? album.name) : album.name)")
+        let name = Self.cleanName("\(album.artist) - \(album.title)")
         let folder = root.appendingPathComponent(name, isDirectory: true)
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

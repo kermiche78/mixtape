@@ -705,7 +705,7 @@ final class PlayerModel: ObservableObject {
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: track.title,
             MPMediaItemPropertyArtist: track.displayArtist,
-            MPMediaItemPropertyAlbumTitle: track.displayAlbum,
+            MPMediaItemPropertyAlbumTitle: track.shownAlbum,
             MPMediaItemPropertyPlaybackDuration: duration,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: currentTime,
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0,

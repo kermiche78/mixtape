@@ -490,7 +490,7 @@ struct AlbumCell: View {
                     if stats.isNew(album) { NewBadge().padding(6) }
                 }
             VStack(alignment: .leading, spacing: 1) {
-                Text(album.name).font(.subheadline).lineLimit(1).foregroundStyle(.primary)
+                Text(album.title).font(.subheadline).lineLimit(1).foregroundStyle(.primary)
                 Text(album.artist).font(.subheadline).lineLimit(1).foregroundStyle(.secondary)
             }
         }
@@ -520,7 +520,7 @@ struct AlbumCell: View {
             VStack(alignment: .leading, spacing: 8) {
                 ArtworkView(url: library.coverURL(album.coverTrack), cornerRadius: 12, placeholderSeed: album.id)
                     .frame(width: 260, height: 260)
-                Text(album.name).font(.headline)
+                Text(album.title).font(.headline)
                 Text("\(album.artist) · \(album.tracks.count) morceau\(album.tracks.count > 1 ? "x" : "")")
                     .font(.subheadline).foregroundStyle(.secondary)
             }

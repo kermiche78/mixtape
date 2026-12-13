@@ -297,7 +297,7 @@ struct AlbumDetailView: View {
                 .padding(.top, 8)
                 .padding(.bottom, 20)
 
-            Text(album.isSingle ? (album.tracks.first?.title ?? album.name) : album.name)
+            Text(album.title)
                 .font(.title2.bold())
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 24)
@@ -345,7 +345,7 @@ struct AlbumDetailView: View {
             .padding(.bottom, 22)
 
             if let text = library.description(for: album), !text.isEmpty {
-                AlbumDescription(title: album.name, text: text)
+                AlbumDescription(title: album.title, text: text)
                     .padding(.horizontal, 20)
                     .padding(.bottom, 18)
             }
@@ -746,7 +746,7 @@ struct ReleaseGrid: View {
                             .aspectRatio(1, contentMode: .fit)
                             .zoomSource(id: album.id)
                             .shadow(color: .black.opacity(0.15), radius: 6, y: 3)
-                        Text(album.isSingle ? (album.tracks.first?.title ?? album.name) : album.name)
+                        Text(album.title)
                             .font(.subheadline.weight(.semibold)).lineLimit(1)
                         Text([album.displayYear, album.kindLabel].filter { !$0.isEmpty }.joined(separator: " • "))
                             .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)

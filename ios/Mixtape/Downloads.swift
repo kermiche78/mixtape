@@ -446,7 +446,7 @@ struct DownloadsView: View {
                                 NavigationLink(value: group.album) {
                                     HStack(spacing: 6) {
                                         VStack(alignment: .leading, spacing: 1) {
-                                            Text(group.album.isSingle ? (group.album.tracks.first?.title ?? group.album.name) : group.album.name)
+                                            Text(group.album.title)
                                                 .font(.headline).lineLimit(1)
                                             Text(group.album.artist).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                                         }

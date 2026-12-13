@@ -429,7 +429,7 @@ struct ReelPage: View {
                     .font(.title3.bold())
                     .lineLimit(1)
                     .padding(.top, 8)
-                Label(track.displayAlbum, systemImage: "opticaldisc")
+                Label(track.shownAlbum, systemImage: "opticaldisc")
                     .font(.footnote)
                     .foregroundStyle(.white.opacity(0.7))
                     .lineLimit(1)

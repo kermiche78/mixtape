@@ -35,6 +35,8 @@ struct Track: Identifiable, Codable, Hashable {
     }
 
     var displayAlbum: String { album.isEmpty ? "\(title) - Single" : album }
+    /// Nom de l'album à afficher, sans la date.
+    var shownAlbum: String { album.isEmpty ? "\(title) - Single" : ReleaseDate.strip(from: album) }
 }
 
 /// Infos en plus envoyées par le serveur : descriptions et crédits d'albums, photos d'artistes.
@@ -59,6 +61,8 @@ struct Album: Identifiable, Hashable {
     var releaseDate: ReleaseDate? = nil
 
     var coverTrack: Track? { tracks.first(where: { $0.hasCover }) ?? tracks.first }
+    /// Nom affiché, sans la date : « Barter 16 (2023) » → « Barter 16 ». Un single prend le titre du son.
+    var title: String { isSingle ? (tracks.first?.title ?? name) : ReleaseDate.strip(from: name) }
     var totalDuration: Double { tracks.reduce(0) { $0 + $1.duration } }
     var latestAdded: Double { tracks.map(\.createdAt).max() ?? 0 }
 }

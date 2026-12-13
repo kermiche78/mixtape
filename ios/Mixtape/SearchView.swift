@@ -49,7 +49,7 @@ struct SearchView: View {
                                     .frame(width: 52, height: 52)
                                     .zoomSource(id: album.id)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(album.name).lineLimit(1)
+                                    Text(album.title).lineLimit(1)
                                     Text(album.artist).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                                 }
                             }
@@ -82,7 +82,7 @@ struct SearchView: View {
                                     .frame(width: 52, height: 52)
                                     .zoomSource(id: album.id)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(album.name).lineLimit(1)
+                                    Text(album.title).lineLimit(1)
                                     Text("Album · \(album.artist)").font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                                 }
                             }

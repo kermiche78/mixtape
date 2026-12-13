@@ -130,7 +130,7 @@ struct NowPlayingView: View {
                                 .layoutPriority(1)
                                 Text("—")
                                 Button { player.navRequest = .album(track.albumKey) } label: {
-                                    Text(track.displayAlbum).lineLimit(1)
+                                    Text(track.shownAlbum).lineLimit(1)
                                 }
                             }
                             .buttonStyle(.plain)
