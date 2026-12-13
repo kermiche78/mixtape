@@ -296,8 +296,9 @@ final class LibraryStore: ObservableObject {
     private func loadCache() {
         guard let data = try? Data(contentsOf: cacheURL),
               let cache = try? JSONDecoder().decode(Cache.self, from: data) else { return }
-        allTracks = cache.tracks
-        tracks = cache.tracks
+        let cached = cache.tracks.map { $0.cleaned() }
+        allTracks = cached
+        tracks = cached
         playlists = cache.playlists
         rebuildIndexes()
         if let extras = cache.extras { apply(extras) }

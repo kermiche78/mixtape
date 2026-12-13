@@ -284,6 +284,20 @@ final class PlayerModel: ObservableObject {
         loadCurrent(autoplay: true)
     }
 
+    /// Son précédent, même si le son en cours a déjà bien avancé (glisser sur le mini-lecteur).
+    func previousTrack() {
+        guard !queue.isEmpty else { return }
+        if index > 0 {
+            index -= 1
+            loadCurrent(autoplay: true)
+        } else if repeatMode == .all, queue.count > 1 {
+            index = queue.count - 1
+            loadCurrent(autoplay: true)
+        } else {
+            seek(to: restartPoint)
+        }
+    }
+
     func seek(to seconds: Double) {
         // Aller en dehors du passage = écouter le son en entier cette fois-ci.
         if let p = currentPassage, seconds < p.start - 0.5 || seconds > p.end - 0.2 {

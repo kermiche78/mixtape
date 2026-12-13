@@ -74,7 +74,7 @@ struct APIClient {
     }
 
     func tracks() async throws -> [Track] {
-        try JSONDecoder().decode([Track].self, from: try await send("api/tracks"))
+        try JSONDecoder().decode([Track].self, from: try await send("api/tracks")).map { $0.cleaned() }
     }
 
     func extras() async throws -> LibraryExtras {

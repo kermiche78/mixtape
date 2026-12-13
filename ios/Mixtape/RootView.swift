@@ -194,21 +194,29 @@ struct GlassMiniPlayer: View {
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var player: PlayerModel
     @Environment(\.tabViewBottomAccessoryPlacement) private var placement
+    @State private var dragX: CGFloat = 0
 
     var body: some View {
         let track = player.current
         HStack(spacing: 10) {
-            ArtworkView(url: library.coverURL(track), cornerRadius: 6, placeholderSeed: track?.albumKey ?? "")
-                .frame(width: 32, height: 32)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(track?.title ?? "Pas de lecture")
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(1)
-                if placement != .inline, let track {
-                    Text(track.displayArtist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            HStack(spacing: 10) {
+                ArtworkView(url: library.coverURL(track), cornerRadius: 6, placeholderSeed: track?.albumKey ?? "")
+                    .frame(width: 32, height: 32)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(track?.title ?? "Pas de lecture")
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                    if placement != .inline, let track {
+                        Text(track.displayArtist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
                 }
+                Spacer(minLength: 4)
             }
-            Spacer(minLength: 4)
+            .offset(x: dragX)
+            .opacity(1 - min(abs(dragX) / 160, 0.6))
+            .contentShape(Rectangle())
+            .onTapGesture { if track != nil { player.showNowPlaying = true } }
+            .gesture(MiniPlayerSwipe.gesture(dragX: $dragX, player: player, enabled: track != nil))
             Button { player.togglePlayPause() } label: {
                 Group {
                     if player.isBuffering {
@@ -241,10 +249,41 @@ struct GlassMiniPlayer: View {
     }
 }
 
+/// Glisser sur le mini-lecteur : vers la gauche = son suivant, vers la droite = son précédent.
+/// Le titre suit le doigt puis revient en place, avec un petit retour haptique.
+enum MiniPlayerSwipe {
+    static let threshold: CGFloat = 60
+
+    @MainActor
+    static func gesture(dragX: Binding<CGFloat>, player: PlayerModel, enabled: Bool,
+                        onSwipeUp: (() -> Void)? = nil) -> some Gesture {
+        DragGesture(minimumDistance: 12)
+            .onChanged { g in
+                guard enabled, abs(g.translation.width) > abs(g.translation.height) else { return }
+                // Un peu de résistance pour que ça reste doux.
+                dragX.wrappedValue = g.translation.width * 0.6
+            }
+            .onEnded { g in
+                let w = g.translation.width, h = g.translation.height
+                if let onSwipeUp, h < -30, abs(h) > abs(w) {
+                    onSwipeUp()
+                } else if enabled, abs(w) > abs(h), abs(w) > threshold {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    if w < 0 { player.next() } else { player.previousTrack() }
+                    // Le nouveau son arrive du côté opposé.
+                    var t = Transaction(); t.disablesAnimations = true
+                    withTransaction(t) { dragX.wrappedValue = w < 0 ? 70 : -70 }
+                }
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { dragX.wrappedValue = 0 }
+            }
+    }
+}
+
 /// Le petit lecteur flottant (iOS 17 et 18).
 struct MiniPlayerBar: View {
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var player: PlayerModel
+    @State private var dragX: CGFloat = 0
 
     var body: some View {
         if let track = player.current {
@@ -256,6 +295,8 @@ struct MiniPlayerBar: View {
                     Text(track.title).font(.subheadline.weight(.semibold)).lineLimit(1)
                     Text(track.displayArtist).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
                 }
+                .offset(x: dragX)
+                .opacity(1 - min(abs(dragX) / 160, 0.6))
                 Spacer(minLength: 4)
                 Button { player.togglePlayPause() } label: {
                     Group {
@@ -284,11 +325,8 @@ struct MiniPlayerBar: View {
             .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
             .contentShape(Rectangle())
             .onTapGesture { player.showNowPlaying = true }
-            .gesture(DragGesture(minimumDistance: 20).onEnded { g in
-                if g.translation.height < -20 { player.showNowPlaying = true }
-                else if g.translation.width < -50 { player.next() }
-                else if g.translation.width > 50 { player.previous() }
-            })
+            .gesture(MiniPlayerSwipe.gesture(dragX: $dragX, player: player, enabled: true,
+                                             onSwipeUp: { player.showNowPlaying = true }))
             .padding(.horizontal, 10)
             .padding(.bottom, 6)
         }

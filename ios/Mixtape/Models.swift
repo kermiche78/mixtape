@@ -11,6 +11,21 @@ struct Track: Identifiable, Codable, Hashable {
     var hasCover: Bool
     var createdAt: Double
     var updatedAt: Double
+    /// Titre tel qu'il est sur le serveur (avec la date), quand l'app l'a raccourci pour l'affichage.
+    var originalTitle: String? = nil
+
+    /// Titre complet, date comprise (pour lire la date de sortie et pour modifier le son).
+    var fullTitle: String { originalTitle ?? title }
+
+    /// Copie du son avec la date retirée du titre affiché : « Bandana (2014) » → « Bandana ».
+    func cleaned() -> Track {
+        var t = self
+        let full = fullTitle
+        let short = ReleaseDate.strip(from: full)
+        t.title = short
+        t.originalTitle = short == full ? nil : full
+        return t
+    }
 
     var displayArtist: String { artist.isEmpty ? "Artiste inconnu" : artist }
 
@@ -165,6 +180,27 @@ struct ReleaseDate: Hashable, Comparable {
     private static let leadingYear = regex(#"^\s*((?:19|20)\d{2})\s*[_\-–—|•·]"#)
     private static let anyYear = regex(#"(?<!\d)((?:19|20)\d{2})(?!\d)"#)
 
+    // Mêmes formats, sans groupes, pour retirer la date d'un titre.
+    private static let fullDatePattern = #"(?:(?:19|20)\d{2}[-./_]\d{1,2}[-./_]\d{1,2}|\d{1,2}[-./_]\d{1,2}[-./_](?:19|20)\d{2}|\d{1,2}(?:er)?\s+(?:janv|févr|fevr|mars|avr|mai|juin|juil|août|aout|sept|oct|nov|déc|dec|jan|feb|mar|apr|may|jun|jul|aug|sep)[a-zéû]*\.?\s+(?:19|20)\d{2})"#
+    private static let datePattern = #"(?:"# + fullDatePattern + #"|(?:19|20)\d{2})"#
+    private static let stripPatterns: [NSRegularExpression] = [
+        regex(#"\s*[\(\[\{]\s*"# + datePattern + #"\s*[\)\]\}]"#),
+        regex(#"\s*[_\-–—|•·]\s*"# + datePattern + #"(?!\d)\s*$"#),
+        regex(#"^\s*(?<!\d)"# + datePattern + #"\s*[_\-–—|•·]\s*"#),
+        regex(#"\s*(?<!\d)"# + fullDatePattern + #"(?!\d)"#),
+    ]
+
+    /// Retire la date d'un titre. Si le titre n'est qu'une date, on le garde tel quel.
+    static func strip(from text: String) -> String {
+        var out = text
+        for re in stripPatterns {
+            let ns = out as NSString
+            out = re.stringByReplacingMatches(in: out, range: NSRange(location: 0, length: ns.length), withTemplate: "")
+        }
+        out = out.trimmingCharacters(in: .whitespaces)
+        return out.isEmpty ? text : out
+    }
+
     private static let monthPrefixes: [(String, Int)] = [
         ("janv", 1), ("jan", 1), ("févr", 2), ("fevr", 2), ("feb", 2), ("mars", 3), ("mar", 3),
         ("avr", 4), ("apr", 4), ("mai", 5), ("may", 5), ("juin", 6), ("jun", 6), ("juil", 7), ("jul", 7),
@@ -201,7 +237,7 @@ struct ReleaseDate: Hashable, Comparable {
     /// Date d'un album : celle du nom du dossier et celles des titres de ses sons.
     /// On garde la plus précise, puis la plus fréquente.
     static func forAlbum(name: String, tracks: [Track]) -> ReleaseDate? {
-        var candidates = tracks.compactMap { find(in: $0.title) }
+        var candidates = tracks.compactMap { find(in: $0.fullTitle) }
         if let fromName = find(in: name, loose: true) { candidates.append(fromName) }
         guard !candidates.isEmpty else { return nil }
         let counts = Dictionary(candidates.map { ($0, 1) }, uniquingKeysWith: +)

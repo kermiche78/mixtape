@@ -299,7 +299,7 @@ struct TrackEditorView: View {
     }
 
     private func load() async {
-        title = track.title
+        title = track.fullTitle
         number = track.trackNumber.map(String.init) ?? ""
         guard let api = library.api else { return }
         do {
@@ -317,7 +317,7 @@ struct TrackEditorView: View {
         defer { isSaving = false }
         do {
             let n = Int(number.trimmingCharacters(in: .whitespaces))
-            if title != track.title || n != track.trackNumber {
+            if title != track.fullTitle || n != track.trackNumber {
                 try await api.editTrack(trackId: track.id, title: title, trackNumber: n)
             }
             if let fullCredits, credits.trimmingCharacters(in: .whitespacesAndNewlines) != CreditsText.section(in: fullCredits, keys: keys) {
