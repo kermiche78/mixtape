@@ -246,6 +246,15 @@ struct TrackRow: View {
                 if number == nil || track.artist != (library.album(for: track)?.artist ?? "") {
                     Text(track.displayArtist).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 }
+                if number != nil {
+                    let producers = library.producers(for: track)
+                    if !producers.isEmpty {
+                        Text("Prod. \(joinNames(producers))")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
             }
             Spacer(minLength: 8)
             DownloadBadge(track: track)

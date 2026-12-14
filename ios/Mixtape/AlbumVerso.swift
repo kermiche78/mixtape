@@ -5,8 +5,18 @@ struct AlbumImage: Decodable, Identifiable, Hashable {
     let index: Int
     let name: String
     let isBack: Bool
+    var kind: String? = nil
     let version: Int
     var id: Int { index }
+
+    var label: String {
+        switch kind {
+        case "credits": return "Crédits de production"
+        case "playlist": return "Tracklist"
+        case "cover": return "Autre pochette"
+        default: return isBack ? "Verso" : "Image de l'album"
+        }
+    }
 }
 
 /// Une page du carrousel : la pochette, ou une image du verso.
@@ -17,7 +27,7 @@ private enum CoverPage: Hashable {
     var label: String {
         switch self {
         case .cover: return "Pochette"
-        case .extra(let img): return img.isBack ? "Verso" : "Image de l'album"
+        case .extra(let img): return img.label
         }
     }
 }
@@ -267,5 +277,55 @@ private struct ZoomableImage: View {
             scale = 1; lastScale = 1; offset = .zero; lastOffset = .zero
         }
         zoomed = false
+    }
+}
+
+/// « Dans le livret » : les images du dossier de l'album (crédits, tracklist, autres pochettes),
+/// en cartes qu'on fait défiler. Un appui ouvre l'image en grand.
+struct AlbumBookletSection: View {
+    @EnvironmentObject private var library: LibraryStore
+    let album: Album
+    @State private var images: [AlbumImage] = []
+    @State private var viewerStart: ViewerStart?
+
+    private func url(_ img: AlbumImage) -> URL? {
+        guard let id = album.coverTrack?.id else { return nil }
+        return library.api?.albumImageURL(trackId: id, image: img)
+    }
+
+    var body: some View {
+        Group {
+            if !images.isEmpty {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Dans le livret").font(.title3.bold()).padding(.horizontal, 20)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        LazyHStack(alignment: .top, spacing: 14) {
+                            ForEach(Array(images.enumerated()), id: \.element.index) { i, img in
+                                Button { viewerStart = ViewerStart(index: i) } label: {
+                                    VStack(alignment: .leading, spacing: 6) {
+                                        RemoteImage(url: url(img), contentMode: .fit)
+                                            .frame(width: 236, height: 150)
+                                            .background(img.kind == "credits" ? Color(white: 0.96) : Color(white: 0.12))
+                                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                        Text(img.label).font(.subheadline.weight(.semibold)).lineLimit(1)
+                                    }
+                                    .frame(width: 236, alignment: .leading)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.horizontal, 20)
+                    }
+                }
+            }
+        }
+        .task(id: album.coverTrack?.id) {
+            if let cached = AlbumImagesCache.shared.cached(album.id) { images = cached }
+            let fresh = await AlbumImagesCache.shared.load(album: album, api: library.api)
+            if fresh != images { images = fresh }
+        }
+        .fullScreenCover(item: $viewerStart) { start in
+            AlbumImageViewer(urls: images.map(url), labels: images.map(\.label), start: start.index, title: album.title)
+        }
     }
 }

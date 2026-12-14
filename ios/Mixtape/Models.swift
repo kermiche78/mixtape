@@ -21,10 +21,22 @@ struct Track: Identifiable, Codable, Hashable {
     func cleaned() -> Track {
         var t = self
         let full = fullTitle
-        let short = ReleaseDate.strip(from: full)
+        let short = Track.stripCredits(ReleaseDate.strip(from: full))
         t.title = short
         t.originalTitle = short == full ? nil : full
         return t
+    }
+
+    /// Enlève du titre affiché « (Prod. By Money Beatz) » (le producteur s'affiche en dessous) et « (DatPiff Exclusive) ».
+    static func stripCredits(_ s: String) -> String {
+        var t = s
+        t = t.replacingOccurrences(of: #"\(?\s*datpiff(\.com)?\s+exclusive\s*\)?"#, with: " ",
+                                   options: [.regularExpression, .caseInsensitive])
+        t = t.replacingOccurrences(of: #"[\(\[]?\s*\b(prod(uced)?)\b\.?\s*(by\b)?\.?\s*:?\s*[^\(\)\[\]|]+?\s*([\)\]]|$|(?=[\(\[|]))"#,
+                                   with: " ", options: [.regularExpression, .caseInsensitive])
+        t = t.replacingOccurrences(of: #"\s{2,}"#, with: " ", options: .regularExpression)
+        t = t.trimmingCharacters(in: CharacterSet(charactersIn: " -–|"))
+        return t.isEmpty ? s : t
     }
 
     var displayArtist: String { artist.isEmpty ? "Artiste inconnu" : artist }

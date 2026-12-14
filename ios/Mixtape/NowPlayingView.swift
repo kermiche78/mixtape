@@ -136,6 +136,13 @@ struct NowPlayingView: View {
                             .buttonStyle(.plain)
                             .font(.body)
                             .foregroundStyle(.white.opacity(0.65))
+                            let producers = library.producers(for: track)
+                            if !producers.isEmpty {
+                                Text("Prod. \(joinNames(producers))")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.white.opacity(0.5))
+                                    .lineLimit(1)
+                            }
                         } else {
                             Text(" ").font(.body)
                         }

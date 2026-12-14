@@ -18,6 +18,9 @@ struct AlbumCredits: Equatable {
     /// Ordre d'apparition des sections de sons dans le fichier.
     var trackKeys: [String] = []
 
+    /// Même chose, avec des titres simplifiés (sans feat, sans « Prod. By … ») pour retrouver le son.
+    private var loose: [String: [CreditLine]] = [:]
+
     var isEmpty: Bool { album.isEmpty && tracks.isEmpty }
 
     init(text: String) {
@@ -42,6 +45,21 @@ struct AlbumCredits: Equatable {
             let credit = CreditLine(role: role, names: names)
             if let key = current { tracks[key, default: []].append(credit) } else { album.append(credit) }
         }
+        for (key, lines) in tracks where Int(key) == nil {
+            loose[Self.looseKey(key), default: []].append(contentsOf: lines)
+        }
+    }
+
+    /// « Leanin' (featuring Tadoe) », « Bleed Greedy (Prod. By Money Beatz) » -> « leanin », « bleed greedy ».
+    static func looseKey(_ s: String) -> String {
+        var t = Track.stripCredits(s)
+        t = t.replacingOccurrences(of: #"[\(\[]\s*(feat|featuring|ft)\b[^\)\]]*[\)\]]"#, with: " ",
+                                   options: [.regularExpression, .caseInsensitive])
+        t = t.replacingOccurrences(of: #"\b(feat|featuring|ft)\b\.?\s.*$"#, with: " ", options: [.regularExpression, .caseInsensitive])
+        t = t.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).lowercased()
+        t = t.replacingOccurrences(of: "’", with: "'")
+        t = t.replacingOccurrences(of: #"[^a-z0-9]+"#, with: " ", options: .regularExpression)
+        return t.trimmingCharacters(in: .whitespaces)
     }
 
     static func normalize(_ s: String) -> String {
@@ -54,7 +72,13 @@ struct AlbumCredits: Equatable {
     /// Crédits propres au son (par numéro, sinon par titre).
     func own(for track: Track, position: Int?) -> [CreditLine] {
         if let n = track.trackNumber ?? position, let lines = tracks[String(n)] { return lines }
-        return tracks[Self.normalize(track.title)] ?? []
+        for title in [track.title, track.fullTitle] {
+            if let lines = tracks[Self.normalize(title)] { return lines }
+        }
+        for title in [track.title, track.fullTitle] {
+            if let lines = loose[Self.looseKey(title)] { return lines }
+        }
+        return []
     }
 
     /// Crédits complets d'un son : les siens, puis ceux de l'album pour les rôles qu'il ne précise pas.
@@ -77,6 +101,21 @@ extension LibraryStore {
         let position = album.tracks.firstIndex(where: { $0.id == track.id }).map { $0 + 1 }
         return credits.full(for: track, position: position)
     }
+
+    /// Producteurs d'un son (rôle « Production », « Prod », « Producteur »…).
+    func producers(for track: Track) -> [String] {
+        var out: [String] = []
+        for line in credits(for: track) where line.role.lowercased().hasPrefix("prod") {
+            for n in line.names where !out.contains(n) { out.append(n) }
+        }
+        return out
+    }
+}
+
+/// « A », « A & B », « A, B & C ».
+func joinNames(_ names: [String]) -> String {
+    guard names.count > 1 else { return names.first ?? "" }
+    return names.dropLast().joined(separator: ", ") + " & " + names.last!
 }
 
 // MARK: - Affichage

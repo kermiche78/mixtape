@@ -427,6 +427,8 @@ struct AlbumDetailView: View {
                 .padding(.horizontal, 20)
                 .padding(.top, 14)
 
+            AlbumBookletSection(album: album)
+
             if let credits = library.credits(for: album) {
                 AlbumCreditsSection(album: album, credits: credits)
             }
