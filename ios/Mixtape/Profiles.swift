@@ -78,26 +78,15 @@ private func inviteText(admin: String, _ profile: ServerProfile) -> String {
 // MARK: Ligne dans les Réglages (visible seulement par l'admin)
 
 struct ProfilesSettingsSection: View {
-    @EnvironmentObject private var library: LibraryStore
-    @State private var isAdmin = false
-
     var body: some View {
-        Group {
-            if isAdmin {
-                Section {
-                    NavigationLink {
-                        ProfilesView()
-                    } label: {
-                        Label("Profils", systemImage: "person.2")
-                    }
-                } footer: {
-                    Text("Invite des proches : chacun écoute ta musique depuis son navigateur, avec son propre code et ses playlists.")
-                }
+        Section {
+            NavigationLink {
+                ProfilesView()
+            } label: {
+                Label("Profils", systemImage: "person.2")
             }
-        }
-        .task {
-            guard let api = library.api, let me = try? await api.me() else { return }
-            isAdmin = me.admin
+        } footer: {
+            Text("Crée un profil pour chaque proche et envoie-lui son invitation : il écoute ta musique depuis son navigateur, avec son propre code.")
         }
     }
 }

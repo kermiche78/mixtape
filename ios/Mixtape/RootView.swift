@@ -475,6 +475,8 @@ struct SettingsView: View {
     @State private var confirmRestore = false
     @State private var showListenTogether = false
     @ObservedObject private var displayLink = DisplayLink.shared
+    /// nil tant qu'on ne sait pas : la ligne Profils s'affiche, puis disparaît pour un invité.
+    @State private var isAdmin: Bool? = nil
 
     var body: some View {
         List {
@@ -493,6 +495,7 @@ struct SettingsView: View {
                     }
                 }
             }
+            if isAdmin != false { ProfilesSettingsSection() }
             Section {
                 Label("Pour ajouter des sons, dépose-les dans le dossier Mixtape du PC. Ils apparaissent ici tout seuls.",
                       systemImage: "info.circle")
@@ -595,7 +598,6 @@ struct SettingsView: View {
             } footer: {
                 Text("Avec Face ID. Fait apparaître « Modifier » sur les albums, les sons et les artistes : pochettes, crédits, descriptions, photos, titres. Tout est enregistré sur le PC.")
             }
-            ProfilesSettingsSection()
             Section("Téléchargements") {
                 RedownloadBanner()
                     .listRowInsets(EdgeInsets(top: 6, leading: 10, bottom: 6, trailing: 10))
@@ -612,6 +614,10 @@ struct SettingsView: View {
             }
         }
         .navigationTitle("Réglages")
+        .task {
+            guard let api = library.api else { return }
+            if let me = try? await api.me() { isAdmin = me.admin }
+        }
         .confirmationDialog("Se déconnecter du serveur ?", isPresented: $confirmLogout, titleVisibility: .visible) {
             Button("Se déconnecter", role: .destructive) { library.disconnect() }
         }
