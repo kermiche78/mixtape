@@ -307,6 +307,33 @@ struct APIClient {
         _ = try await send("api/playlists/\(id)", method: "DELETE")
     }
 
+    // MARK: Profils (réservé à l'admin)
+
+    func me() async throws -> ServerUser {
+        try JSONDecoder().decode(ServerUser.self, from: try checked(try await raw("api/me", timeout: 8)))
+    }
+
+    func profiles() async throws -> ProfilesResponse {
+        try JSONDecoder().decode(ProfilesResponse.self, from: try checked(try await raw("api/profiles", timeout: 20)))
+    }
+
+    func createProfile(name: String, color: String, canManage: Bool) async throws -> ServerProfile {
+        let data = try checked(try await raw("api/profiles", method: "POST",
+                                             body: jsonBody(["name": name, "color": color, "canManage": canManage]),
+                                             contentType: "application/json"))
+        return try JSONDecoder().decode(ServerProfile.self, from: data)
+    }
+
+    func updateProfile(id: String, fields: [String: Any]) async throws -> ServerProfile {
+        let data = try checked(try await raw("api/profiles/\(id)", method: "PUT", body: jsonBody(fields),
+                                             contentType: "application/json"))
+        return try JSONDecoder().decode(ServerProfile.self, from: data)
+    }
+
+    func deleteProfile(id: String) async throws {
+        _ = try checked(try await raw("api/profiles/\(id)", method: "DELETE"))
+    }
+
     func streamURL(for track: Track) -> URL {
         url("api/stream/\(track.id).\(track.ext)")
     }
