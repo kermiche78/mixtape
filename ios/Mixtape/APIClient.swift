@@ -164,6 +164,17 @@ struct APIClient {
 
     // MARK: Mode Gestion (tout est enregistré sur le PC)
 
+    /// Les autres images du dossier de l'album (tracklist, crédits de prod…).
+    func albumImages(trackId: String) async throws -> [AlbumImage] {
+        struct Response: Decodable { let images: [AlbumImage] }
+        let data = try checked(try await raw("api/album-images", query: [URLQueryItem(name: "trackId", value: trackId)]))
+        return try JSONDecoder().decode(Response.self, from: data).images
+    }
+
+    func albumImageURL(trackId: String, image: AlbumImage) -> URL {
+        url("api/album-images/\(trackId)/\(image.index)", query: [URLQueryItem(name: "v", value: String(image.version))])
+    }
+
     func managedAlbum(trackId: String) async throws -> ManagedAlbum {
         let data = try checked(try await raw("api/manage/album", query: [URLQueryItem(name: "trackId", value: trackId)]))
         return try JSONDecoder().decode(ManagedAlbum.self, from: data)

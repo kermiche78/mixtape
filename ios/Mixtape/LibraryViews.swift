@@ -291,8 +291,7 @@ struct AlbumDetailView: View {
     // Pochette, titre, artiste, infos, puis aléatoire · Lire · +
     private func header(_ album: Album) -> some View {
         VStack(spacing: 0) {
-            AnimatedArtworkView(track: album.coverTrack, cornerRadius: 10, placeholderSeed: album.id)
-                .frame(width: 270, height: 270)
+            AlbumCoverCarousel(album: album)
                 .shadow(color: .black.opacity(0.35), radius: 24, y: 12)
                 .padding(.top, 8)
                 .padding(.bottom, 20)
