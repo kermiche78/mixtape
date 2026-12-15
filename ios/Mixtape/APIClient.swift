@@ -201,6 +201,22 @@ struct APIClient {
         _ = try checked(try await raw("api/manage/album-cover", method: "POST", body: body, contentType: type, timeout: 60))
     }
 
+    /// Nom d'origine d'un artiste renommé (nil s'il n'a jamais été renommé).
+    func artistOriginalName(_ name: String) async throws -> String? {
+        struct Response: Decodable { let original: String? }
+        let data = try checked(try await raw("api/manage/artist", query: [URLQueryItem(name: "name", value: name)]))
+        return try JSONDecoder().decode(Response.self, from: data).original
+    }
+
+    /// Renomme l'artiste dans Mixtape (nom vide = remettre le nom d'origine). Renvoie le nom affiché ensuite.
+    func renameArtist(_ artist: String, to name: String) async throws -> String {
+        struct Response: Decodable { let name: String }
+        let data = try checked(try await raw("api/manage/artist-name", method: "POST",
+                                             body: jsonBody(["artist": artist, "name": name]),
+                                             contentType: "application/json"))
+        return try JSONDecoder().decode(Response.self, from: data).name
+    }
+
     func uploadArtistPhoto(artist: String, jpeg: Data) async throws {
         let (body, type) = multipart(["artist": artist], file: jpeg, fileField: "image")
         _ = try checked(try await raw("api/manage/artist-photo", method: "POST", body: body, contentType: type, timeout: 60))

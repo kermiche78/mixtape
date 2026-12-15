@@ -401,3 +401,89 @@ struct ArtistPhotoPicker: View {
         } message: { Text(error ?? "") }
     }
 }
+
+// MARK: - Nom d'un artiste
+
+/// Bouton crayon sur la page d'un artiste (mode Gestion).
+struct ArtistRenameButton: View {
+    let artist: String
+    @State private var show = false
+
+    var body: some View {
+        Button { show = true } label: { Image(systemName: "pencil") }
+            .accessibilityLabel("Modifier le nom de l'artiste")
+            .sheet(isPresented: $show) { ArtistEditorView(artist: artist) }
+    }
+}
+
+/// Fiche « Modifier l'artiste » : seul le nom affiché change, le dossier du PC garde le sien.
+struct ArtistEditorView: View {
+    @EnvironmentObject private var library: LibraryStore
+    @EnvironmentObject private var player: PlayerModel
+    @Environment(\.dismiss) private var dismiss
+    let artist: String
+
+    @State private var name = ""
+    @State private var original: String?
+    @State private var isSaving = false
+    @State private var error: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Nom", text: $name)
+                        .textInputAutocapitalization(.words)
+                        .autocorrectionDisabled()
+                } header: {
+                    Text("Nom de l'artiste")
+                } footer: {
+                    Text("Change le nom partout dans l'app (albums, sons, recherche), même pour les albums ajoutés plus tard. Le dossier sur le PC garde son nom.")
+                }
+                if let original {
+                    Section {
+                        Button("Remettre le nom d'origine (\(original))", role: .destructive) {
+                            Task { await save(reset: true) }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Modifier l'artiste")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) { Button("Annuler") { dismiss() } }
+                ToolbarItem(placement: .topBarTrailing) {
+                    if isSaving { ProgressView() } else {
+                        Button("Enregistrer") { Task { await save(reset: false) } }
+                            .bold()
+                            .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty
+                                      || name.trimmingCharacters(in: .whitespaces) == artist)
+                    }
+                }
+            }
+            .alert("Pas enregistré", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: { Text(error ?? "") }
+            .task {
+                name = artist
+                original = try? await library.api?.artistOriginalName(artist)
+            }
+        }
+        .presentationDetents([.medium])
+        .interactiveDismissDisabled(isSaving)
+    }
+
+    private func save(reset: Bool) async {
+        guard let api = library.api else { return }
+        isSaving = true
+        defer { isSaving = false }
+        do {
+            let shown = try await api.renameArtist(artist, to: reset ? "" : name.trimmingCharacters(in: .whitespaces))
+            await library.refresh()
+            dismiss()
+            if shown != artist { player.navRequest = .artist(shown) }
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}

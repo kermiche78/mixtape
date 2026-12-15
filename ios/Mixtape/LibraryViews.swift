@@ -607,6 +607,7 @@ struct ArtistDetailView: View {
             }
             .toolbar {
                 if manageMode {
+                    ToolbarItem(placement: .topBarTrailing) { ArtistRenameButton(artist: artist.name) }
                     ToolbarItem(placement: .topBarTrailing) { ArtistPhotoPicker(artist: artist.name) }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
