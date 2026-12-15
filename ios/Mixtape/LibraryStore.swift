@@ -136,6 +136,13 @@ final class LibraryStore: ObservableObject {
 
     func description(for album: Album) -> String? { albumDescriptions[album.id] }
 
+    /// D'où vient la description (Wikipédia…) quand elle a été prise sur internet ; nil = écrite sur le PC.
+    func descriptionSource(for album: Album) -> LibraryExtras.AlbumInfo? {
+        guard let info = lastExtras?.albums.first(where: { "album:\($0.album.lowercased())" == album.id }),
+              info.descriptionSource != nil else { return nil }
+        return info
+    }
+
     func credits(for album: Album) -> AlbumCredits? { albumCredits[album.id] }
 
     func hasClip(_ track: Track) -> Bool { clipIds.contains(track.id) }

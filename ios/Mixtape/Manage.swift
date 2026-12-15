@@ -102,6 +102,8 @@ struct AlbumEditorView: View {
     @State private var newCoverData: Data?
     @State private var isSaving = false
     @State private var error: String?
+    @State private var web: ManagedAlbum.Web?
+    @State private var webBusy = false
 
     private var anyTrack: Track? { album.tracks.first }
 
@@ -132,10 +134,18 @@ struct AlbumEditorView: View {
                         TextField("Nom", text: $name)
                     }
 
+                    if let web {
+                        WebInfoSection(web: web, busy: webBusy, hasOwnDescription: !loaded.description.isEmpty,
+                                       setMode: { mode in Task { await changeWeb(mode: mode) } },
+                                       retry: { Task { await changeWeb(retry: true) } })
+                    }
+
                     Section {
                         TextEditor(text: $descriptionText).frame(minHeight: 120)
                     } header: {
                         Text("Description")
+                    } footer: {
+                        Text("Laisse vide pour garder la description automatique d'internet (vrais projets seulement).")
                     }
 
                     Section {
@@ -192,7 +202,27 @@ struct AlbumEditorView: View {
             name = album.name
             descriptionText = info.description
             creditsText = info.credits
+            web = info.web
             loaded = info
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func changeWeb(mode: String? = nil, retry: Bool = false) async {
+        guard let api = library.api, let track = anyTrack else { return }
+        webBusy = true
+        defer { webBusy = false }
+        do {
+            web = try await api.setAlbumWeb(trackId: track.id, mode: mode, retry: retry)
+            // La recherche se fait sur le PC en quelques secondes : on regarde le résultat.
+            for _ in 0..<8 where mode != "perso" {
+                try await Task.sleep(for: .seconds(3))
+                let info = try await api.managedAlbum(trackId: track.id)
+                web = info.web
+                if info.web?.status != "attente" { break }
+            }
+            await library.refresh()
         } catch {
             self.error = error.localizedDescription
         }

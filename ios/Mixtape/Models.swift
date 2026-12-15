@@ -53,7 +53,11 @@ struct Track: Identifiable, Codable, Hashable {
 
 /// Infos en plus envoyées par le serveur : descriptions et crédits d'albums, photos d'artistes.
 struct LibraryExtras: Codable {
-    struct AlbumInfo: Codable { let artist: String; let album: String; let description: String; var credits: String? }
+    struct AlbumInfo: Codable {
+        let artist: String; let album: String; let description: String; var credits: String?
+        /// Description prise sur internet (vrai projet) : sa source, son lien et sa langue.
+        var descriptionSource: String?; var descriptionUrl: String?; var descriptionLang: String?
+    }
     struct ArtistInfo: Codable { let name: String; let photoVersion: Int }
     var albums: [AlbumInfo]
     var artists: [ArtistInfo]

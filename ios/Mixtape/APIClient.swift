@@ -186,6 +186,16 @@ struct APIClient {
                                       contentType: "application/json"))
     }
 
+    /// Infos d'internet de l'album : réglage « auto », « vrai » ou « perso », ou nouvelle recherche.
+    func setAlbumWeb(trackId: String, mode: String? = nil, retry: Bool = false) async throws -> ManagedAlbum.Web {
+        struct Response: Decodable { let web: ManagedAlbum.Web }
+        var fields: [String: Any] = ["trackId": trackId, "retry": retry]
+        if let mode { fields["mode"] = mode }
+        let data = try checked(try await raw("api/manage/album-web", method: "PUT", body: jsonBody(fields),
+                                             contentType: "application/json"))
+        return try JSONDecoder().decode(Response.self, from: data).web
+    }
+
     func uploadAlbumCover(trackId: String, jpeg: Data) async throws {
         let (body, type) = multipart(["trackId": trackId], file: jpeg, fileField: "image")
         _ = try checked(try await raw("api/manage/album-cover", method: "POST", body: body, contentType: type, timeout: 60))
@@ -367,6 +377,19 @@ struct ManagedAlbum: Decodable {
     let folder: String
     let credits: String
     let description: String
+    var web: Web?
+
+    /// Ce que le serveur a trouvé sur internet pour cet album.
+    struct Web: Decodable, Equatable {
+        let mode: String            // auto | vrai | perso
+        let status: String          // vrai | inconnu | attente
+        let description: Bool
+        let descriptionSource: String?
+        let producers: Int
+        let albumProducers: [String]
+        let title: String?
+        let date: String?
+    }
 }
 
 struct PartyGuest: Decodable, Identifiable, Equatable {

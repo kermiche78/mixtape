@@ -344,7 +344,7 @@ struct AlbumDetailView: View {
             .padding(.bottom, 22)
 
             if let text = library.description(for: album), !text.isEmpty {
-                AlbumDescription(title: album.title, text: text)
+                WebAlbumDescription(album: album, text: text, web: library.descriptionSource(for: album))
                     .padding(.horizontal, 20)
                     .padding(.bottom, 18)
             }
