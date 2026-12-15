@@ -24,6 +24,9 @@ final class LibraryStore: ObservableObject {
     @Published private(set) var recentlyAdded: [Album] = []
     /// Texte du fichier « description » de chaque album (clé = id de l'album).
     @Published private(set) var albumDescriptions: [String: String] = [:]
+    /// Sons bonus de chaque album (« album:nom » -> ids) et nom de l'édition (« Édition Deluxe »).
+    @Published private(set) var albumBonus: [String: Set<String>] = [:]
+    @Published private(set) var albumBonusTitles: [String: String] = [:]
     /// Fichier « credits » de chaque album, déjà découpé (clé = id de l'album).
     @Published private(set) var albumCredits: [String: AlbumCredits] = [:]
     /// Sons qui ont un clip vidéo.
@@ -136,6 +139,9 @@ final class LibraryStore: ObservableObject {
 
     func description(for album: Album) -> String? { albumDescriptions[album.id] }
 
+    func bonusIds(for album: Album) -> Set<String> { albumBonus[album.id] ?? [] }
+    func bonusTitle(for album: Album) -> String { albumBonusTitles[album.id] ?? "Édition Deluxe" }
+
     /// D'où vient la description (Wikipédia…) quand elle a été prise sur internet ; nil = écrite sur le PC.
     func descriptionSource(for album: Album) -> LibraryExtras.AlbumInfo? {
         guard let info = lastExtras?.albums.first(where: { "album:\($0.album.lowercased())" == album.id }),
@@ -191,6 +197,15 @@ final class LibraryStore: ObservableObject {
             if !parsed.isEmpty { credits["album:\(info.album.lowercased())"] = parsed }
         }
         if credits != albumCredits { albumCredits = credits }
+        var bonus: [String: Set<String>] = [:]
+        var bonusTitles: [String: String] = [:]
+        for info in extras.albums {
+            guard let ids = info.bonusTrackIds, !ids.isEmpty else { continue }
+            bonus["album:\(info.album.lowercased())"] = Set(ids)
+            if let t = info.bonusTitle, !t.isEmpty { bonusTitles["album:\(info.album.lowercased())"] = t }
+        }
+        if bonus != albumBonus { albumBonus = bonus }
+        if bonusTitles != albumBonusTitles { albumBonusTitles = bonusTitles }
         let clips = Set(extras.clips ?? [])
         if clips != clipIds { clipIds = clips }
         let animated = extras.animatedCovers ?? [:]

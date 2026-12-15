@@ -217,6 +217,7 @@ struct TrackRow: View {
     let track: Track
     var number: Int? = nil
     var showArtwork = true
+    var isBonus = false
 
     var body: some View {
         HStack(spacing: 12) {
@@ -242,6 +243,15 @@ struct TrackRow: View {
                     Text(track.title)
                         .lineLimit(1)
                         .foregroundStyle(player.current?.id == track.id && number == nil ? Color.accentPink : .primary)
+                    if isBonus {
+                        Text("Bonus")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(Color.yellow)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Capsule().fill(Color.yellow.opacity(0.18)))
+                            .fixedSize()
+                    }
                 }
                 if number == nil || track.artist != (library.album(for: track)?.artist ?? "") {
                     Text(track.displayArtist).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
@@ -617,4 +627,23 @@ struct SwipeToPlayNext: ViewModifier {
 
 extension View {
     func swipeToPlayNext(_ track: Track) -> some View { modifier(SwipeToPlayNext(track: track)) }
+}
+
+/// Séparateur « Édition Deluxe » avant les sons bonus d'un album.
+struct BonusSeparator: View {
+    let title: String
+    let count: Int
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "sparkles").foregroundStyle(.yellow)
+            Text(title).font(.headline)
+            Rectangle().fill(.secondary.opacity(0.4)).frame(height: 0.5)
+            Text("\(count) bonus").font(.footnote).foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 22)
+        .padding(.bottom, 8)
+        .accessibilityElement(children: .combine)
+    }
 }

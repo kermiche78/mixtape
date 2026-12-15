@@ -397,15 +397,21 @@ struct AlbumDetailView: View {
 
     // Liste épurée : point (favori), numéro, titre, menu « … ».
     private func tracks(_ album: Album) -> some View {
-        LazyVStack(spacing: 0) {
+        let bonus = library.bonusIds(for: album)
+        let firstBonus = album.tracks.firstIndex { bonus.contains($0.id) }
+        return LazyVStack(spacing: 0) {
             Divider().padding(.horizontal, 20)
             ForEach(Array(album.tracks.enumerated()), id: \.element.id) { i, track in
+                if i == firstBonus {
+                    BonusSeparator(title: library.bonusTitle(for: album),
+                                   count: album.tracks.filter { bonus.contains($0.id) }.count)
+                }
                 HStack(spacing: 0) {
                     Circle()
                         .fill(stats.isFavorite(track) ? Color.secondary : .clear)
                         .frame(width: 5, height: 5)
                         .frame(width: 16)
-                    TrackRow(track: track, number: track.trackNumber ?? i + 1)
+                    TrackRow(track: track, number: track.trackNumber ?? i + 1, isBonus: bonus.contains(track.id))
                         .padding(.vertical, 12)
                         .padding(.trailing, 16)
                 }

@@ -57,6 +57,8 @@ struct LibraryExtras: Codable {
         let artist: String; let album: String; let description: String; var credits: String?
         /// Description prise sur internet (vrai projet) : sa source, son lien et sa langue.
         var descriptionSource: String?; var descriptionUrl: String?; var descriptionLang: String?
+        /// Sons bonus (édition Deluxe ajoutée à l'album) et le nom de cette édition.
+        var bonusTrackIds: [String]?; var bonusTitle: String?
     }
     struct ArtistInfo: Codable { let name: String; let photoVersion: Int }
     var albums: [AlbumInfo]
