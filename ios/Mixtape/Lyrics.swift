@@ -174,7 +174,14 @@ struct LyricsPanel: View {
     var body: some View {
         Group {
             if let lyrics = store.lyrics(for: track.id) {
-                LyricsScrollView(clock: player.clock, lyrics: lyrics, translate: translate && lyrics.hasTranslation)
+                VStack(spacing: 4) {
+                    LyricsScrollView(clock: player.clock, lyrics: lyrics, translate: translate && lyrics.hasTranslation)
+                    if lyrics.source == "lrclib" {
+                        Text("Paroles synchronisées : LRCLIB")
+                            .font(.caption2)
+                            .foregroundStyle(.white.opacity(0.45))
+                    }
+                }
             } else if store.isMissing(track.id) {
                 VStack(spacing: 14) {
                     Image(systemName: "quote.bubble").font(.system(size: 40)).opacity(0.6)
