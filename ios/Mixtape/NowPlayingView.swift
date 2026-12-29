@@ -94,60 +94,29 @@ struct NowPlayingView: View {
                     Spacer(minLength: 0)
                 } else {
                     Spacer(minLength: 0)
-                    AnimatedArtworkView(track: track, cornerRadius: 14, placeholderSeed: track?.albumKey ?? "")
-                        .frame(width: side, height: side)
-                        .overlay(alignment: .topLeading) {
-                            if let track, library.hasClip(track) {
-                                clipChip("Clip", icon: "play.rectangle.fill") { showClip = true }
+                    CoverCarousel(track: track, side: side, travel: geo.size.width) { shown, isCurrent in
+                        AnimatedArtworkView(track: shown, cornerRadius: 14, placeholderSeed: shown?.albumKey ?? "")
+                            .overlay(alignment: .topLeading) {
+                                if isCurrent, let shown, library.hasClip(shown) {
+                                    clipChip("Clip", icon: "play.rectangle.fill") { showClip = true }
+                                }
                             }
-                        }
-                        .overlay(alignment: .bottom) {
-                            if let track { AnnotationBubble(clock: player.clock, trackId: track.id) }
-                        }
-                        .shadow(color: .black.opacity(0.45), radius: 30, y: 16)
-                        .scaleEffect(player.isPlaying ? 1 : 0.84)
-                        .animation(.spring(response: 0.45, dampingFraction: 0.72), value: player.isPlaying)
-                        .frame(maxWidth: .infinity)
-                        .gesture(DragGesture(minimumDistance: 30).onEnded { g in
-                            if g.translation.width < -60 { player.next() } else if g.translation.width > 60 { player.previous() }
-                        })
-                        .transition(.opacity)
+                            .overlay(alignment: .bottom) {
+                                if isCurrent, let shown { AnnotationBubble(clock: player.clock, trackId: shown.id) }
+                            }
+                            .shadow(color: .black.opacity(0.45), radius: 30, y: 16)
+                    }
+                    .scaleEffect(player.isPlaying ? 1 : 0.84)
+                    .animation(.spring(response: 0.45, dampingFraction: 0.72), value: player.isPlaying)
+                    .frame(maxWidth: .infinity)
+                    .transition(.opacity)
                     Spacer(minLength: 0)
                 }
 
                 // Titre + artiste
                 HStack(alignment: .center, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(track?.title ?? "Pas de lecture")
-                            .font(.title3.bold())
-                            .lineLimit(1)
-                        if let track {
-                            // Touche l'artiste ou l'album pour ouvrir sa page.
-                            HStack(spacing: 5) {
-                                Button { player.navRequest = .artist(library.album(for: track)?.artist ?? track.artist) } label: {
-                                    Text(track.displayArtist).lineLimit(1)
-                                }
-                                .layoutPriority(1)
-                                Text("—")
-                                Button { player.navRequest = .album(track.albumKey) } label: {
-                                    Text(track.shownAlbum).lineLimit(1)
-                                }
-                            }
-                            .buttonStyle(.plain)
-                            .font(.body)
-                            .foregroundStyle(.white.opacity(0.65))
-                            let producers = library.producers(for: track)
-                            if !producers.isEmpty {
-                                Text("Prod. \(joinNames(producers))")
-                                    .font(.subheadline)
-                                    .foregroundStyle(.white.opacity(0.5))
-                                    .lineLimit(1)
-                            }
-                        } else {
-                            Text(" ").font(.body)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    TrackTitleBlock(track: track)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     if let track {
                         FavoriteButton(track: track, size: 17)
                             .frame(width: 34, height: 34)
@@ -377,7 +346,7 @@ struct LiveScrubber: View {
         let markers = showAnnotations ? (player.current.map { notes.notes(for: $0.id).map(\.start) } ?? []) : []
         let passage = player.currentPassage.map { $0.start...$0.end }
         Scrubber(value: clock.currentTime, total: max(player.duration, 0.1), buffered: clock.bufferedTime, markers: markers,
-                 highlight: passage) {
+                 highlight: passage, trackId: player.current?.id) {
             player.seek(to: $0)
         }
     }
@@ -391,6 +360,8 @@ struct Scrubber: View {
     var markers: [Double] = []
     /// Passage préféré en cours, surligné en rose.
     var highlight: ClosedRange<Double>? = nil
+    /// Quand le son change, la barre glisse jusqu'à sa nouvelle position au lieu de sauter.
+    var trackId: String? = nil
     let onSeek: (Double) -> Void
 
     @State private var dragValue: Double?
@@ -410,6 +381,7 @@ struct Scrubber: View {
                     }
                     Capsule().fill(.white.opacity(dragValue == nil ? 0.75 : 1))
                         .frame(width: geo.size.width * progress)
+                        .animation(.easeOut(duration: 0.35), value: trackId)
                     ForEach(Array(markers.enumerated()), id: \.offset) { _, m in
                         Capsule()
                             .fill(Color.accentPink)

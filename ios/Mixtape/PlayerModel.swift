@@ -29,6 +29,8 @@ final class PlayerModel: ObservableObject {
     @Published private(set) var queue: [Track] = []
     @Published private(set) var index: Int = 0
     @Published private(set) var isPlaying = false
+    /// Sens du dernier changement de son (vrai = vers le suivant), pour l'animation du lecteur.
+    private(set) var slideForward = true
     let clock = PlaybackClock()
     private(set) var currentTime: Double = 0 {
         didSet { if clock.currentTime != currentTime { clock.currentTime = currentTime } }
@@ -173,6 +175,7 @@ final class PlayerModel: ObservableObject {
             queue = tracks
             shuffle = false
         }
+        slideForward = true
         index = shuffled ? 0 : min(max(startIndex, 0), tracks.count - 1)
         pendingResume = resumeAt > 1 ? resumeAt : 0
         loadCurrent(autoplay: true)
@@ -208,6 +211,7 @@ final class PlayerModel: ObservableObject {
 
     func jump(to track: Track) {
         guard let i = queue.firstIndex(of: track) else { return }
+        slideForward = i >= index
         index = i
         loadCurrent(autoplay: true)
     }
@@ -225,6 +229,7 @@ final class PlayerModel: ObservableObject {
             originalQueue = newQueue
             shuffle = false
         }
+        slideForward = i >= index
         index = i
         guard sameTrack else {
             pendingResume = position > 1 ? position : 0
@@ -260,6 +265,7 @@ final class PlayerModel: ObservableObject {
 
     func next() {
         guard !queue.isEmpty else { return }
+        slideForward = true
         if index + 1 < queue.count {
             index += 1
         } else if repeatMode == .all {
@@ -280,6 +286,7 @@ final class PlayerModel: ObservableObject {
             seek(to: restartPoint)
             return
         }
+        slideForward = false
         index -= 1
         loadCurrent(autoplay: true)
     }
@@ -287,6 +294,7 @@ final class PlayerModel: ObservableObject {
     /// Son précédent, même si le son en cours a déjà bien avancé (glisser sur le mini-lecteur).
     func previousTrack() {
         guard !queue.isEmpty else { return }
+        slideForward = false
         if index > 0 {
             index -= 1
             loadCurrent(autoplay: true)
@@ -498,6 +506,7 @@ final class PlayerModel: ObservableObject {
         clearAlbumProgressIfFinished(current)
         preloadedItem = nil
         preloadedIndex = nil
+        slideForward = true
         index = next
         let track = queue[next]
         rememberPlayed(track)

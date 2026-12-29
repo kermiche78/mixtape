@@ -6,7 +6,12 @@ import UIKit
 
 actor ImageLoader {
     static let shared = ImageLoader()
-    private let memory = NSCache<NSURL, UIImage>()
+    /// NSCache peut être lu depuis n'importe où sans risque.
+    private nonisolated(unsafe) let memory = NSCache<NSURL, UIImage>()
+
+    /// Pochette déjà en mémoire, tout de suite (sans attendre) : pas de flash quand elle apparaît.
+    nonisolated func cached(_ url: URL) -> UIImage? { memory.object(forKey: url as NSURL) }
+
     /// Copie des pochettes sur l'iPhone : elles s'affichent même sans réseau.
     private let folder: URL = {
         let f = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
@@ -91,7 +96,7 @@ struct ArtworkView: View {
         Color.clear
             .aspectRatio(1, contentMode: .fit)
             .overlay {
-                if let image {
+                if let image = image ?? url.flatMap({ ImageLoader.shared.cached($0) }) {
                     Image(uiImage: image).resizable().scaledToFill()
                 } else {
                     placeholder
@@ -188,6 +193,8 @@ struct BlurredBackdrop: View {
                         .opacity(0.55)
                         .blendMode(.plusLighter)
                         .scaleEffect(drift ? 1.25 : 1.1)
+                        // Une pochette = une image : l'ancienne se fond dans la nouvelle.
+                        .id(ObjectIdentifier(image))
                         .transition(.opacity)
                 }
             }
